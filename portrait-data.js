@@ -1,0 +1,27 @@
+window.PORTRAIT_GALLERY = [
+  { label: 'Memory 1', faceX: 0.52, faceY: 0.36, eyes: [{ cx: 0.458, cy: 0.348, rx: 0.052, ry: 0.028 }, { cx: 0.585, cy: 0.344, rx: 0.052, ry: 0.028 }], src: 'photos/memory-01.jpg' },
+  { label: 'Memory 2', faceX: 0.6, faceY: 0.32, eyes: [{ cx: 0.545, cy: 0.275, rx: 0.054, ry: 0.032 }, { cx: 0.672, cy: 0.272, rx: 0.052, ry: 0.032 }], src: 'photos/memory-02.jpg' },
+  { label: 'Memory 3', faceX: 0.46, faceY: 0.34, eyes: [{ cx: 0.365, cy: 0.312, rx: 0.062, ry: 0.032 }, { cx: 0.558, cy: 0.318, rx: 0.06, ry: 0.032 }], src: 'photos/memory-03.jpg' },
+  { label: 'Memory 4', faceX: 0.68, faceY: 0.32, eyes: [{ cx: 0.635, cy: 0.275, rx: 0.048, ry: 0.024 }, { cx: 0.735, cy: 0.295, rx: 0.046, ry: 0.024 }], src: 'photos/memory-04.jpg' },
+  { label: 'Memory 5', faceX: 0.5, faceY: 0.42, eyes: [], src: 'photos/memory-05.jpg' },
+  { label: 'Memory 6', faceX: 0.46, faceY: 0.45, eyes: [], src: 'photos/memory-06.jpg' },
+  { label: 'Memory 7', faceX: 0.54, faceY: 0.38, eyes: [], src: 'photos/memory-07.jpg' },
+  { label: 'Memory 8', faceX: 0.45, faceY: 0.4, eyes: [], src: 'photos/memory-08.jpg' },
+  { label: 'Memory 9', faceX: 0.48, faceY: 0.35, eyes: [], src: 'photos/memory-09.jpg' },
+  { label: 'Memory 10', faceX: 0.52, faceY: 0.32, eyes: [], src: 'photos/memory-10.jpg' },
+  { label: 'Memory 11', faceX: 0.5, faceY: 0.26, eyes: [], src: 'photos/memory-11.jpg' },
+  { label: 'Memory 12', faceX: 0.66, faceY: 0.34, eyes: [], src: 'photos/memory-12.jpg' },
+  { label: 'Memory 13', faceX: 0.56, faceY: 0.36, eyes: [], src: 'photos/memory-13.jpg' },
+  { label: 'Memory 14', faceX: 0.52, faceY: 0.36, eyes: [], src: 'photos/memory-14.jpg' },
+  { label: 'Memory 15', faceX: 0.52, faceY: 0.46, eyes: [], src: 'photos/memory-15.jpg' },
+  { label: 'Memory 16', faceX: 0.62, faceY: 0.38, eyes: [], src: 'photos/memory-16.jpg' },
+  { label: 'Memory 17', faceX: 0.54, faceY: 0.32, eyes: [], src: 'photos/memory-17.jpg' },
+  { label: 'Memory 18', faceX: 0.5, faceY: 0.42, eyes: [], src: 'photos/memory-18.jpg' },
+  { label: 'Memory 19', faceX: 0.64, faceY: 0.44, eyes: [], src: 'photos/memory-19.jpg' },
+  { label: 'Memory 20', faceX: 0.52, faceY: 0.44, eyes: [], src: 'photos/memory-20.jpg' },
+  { label: 'Memory 21', faceX: 0.5, faceY: 0.52, eyes: [], src: 'photos/memory-21.jpg' },
+  { label: 'Memory 22', faceX: 0.48, faceY: 0.52, eyes: [], src: 'photos/memory-22.jpg' },
+  { label: 'Memory 23', faceX: 0.54, faceY: 0.48, eyes: [], src: 'photos/memory-23.jpg' },
+  { label: 'Memory 24', faceX: 0.5, faceY: 0.38, eyes: [], src: 'photos/memory-24.jpg' }
+];
+window.DEFAULT_PORTRAIT_DATA_URL = window.PORTRAIT_GALLERY[0].src;

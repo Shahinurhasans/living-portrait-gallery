@@ -1,0 +1,107 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>For You ✦ Living Portrait Gallery</title>
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <main class="stage" id="stage">
+    <!-- Soft animated aurora ambiance -->
+    <div class="aurora aurora-1" aria-hidden="true"></div>
+    <div class="aurora aurora-2" aria-hidden="true"></div>
+
+    <div class="canvas-wrap" id="canvasWrap">
+      <canvas id="asciiCanvas" aria-label="Living Portrait Gallery"></canvas>
+    </div>
+
+    <!-- Top visual style switcher (7 curated appealing styles) -->
+    <nav class="mode-bar" id="modeBar" aria-label="Visual styles">
+      <button class="mode-btn active" data-mode="ascii" title="Key 1">
+        <span class="dot dot-ascii"></span>Living ASCII
+      </button>
+      <button class="mode-btn" data-mode="celestial" title="Key 2">
+        <span class="dot dot-celestial"></span>Celestial ✦
+      </button>
+      <button class="mode-btn" data-mode="bloom" title="Key 3">
+        <span class="dot dot-bloom"></span>Hearts &amp; Blooms ♡
+      </button>
+      <button class="mode-btn" data-mode="matrix" title="Key 4">
+        <span class="dot dot-matrix"></span>Matrix Rain
+      </button>
+      <button class="mode-btn" data-mode="constellation" title="Key 5">
+        <span class="dot dot-constellation"></span>Constellation
+      </button>
+      <button class="mode-btn" data-mode="halftone" title="Key 6">
+        <span class="dot dot-halftone"></span>Gold Halftone
+      </button>
+      <button class="mode-btn" data-mode="fireflies" title="Key 7">
+        <span class="dot dot-fireflies"></span>Fireflies
+      </button>
+    </nav>
+
+    <!-- Gentle floating prompt only shown if browser pauses autoplay until first tap -->
+    <button class="sound-toast" id="soundToast" type="button" aria-label="Start background music">
+      ♪ Tap anywhere to start the music
+    </button>
+
+    <!-- Subtle drop overlay when dragging a photo onto the window -->
+    <div class="drop-overlay" id="dropOverlay" aria-hidden="true">
+      <div class="drop-card">
+        <span class="drop-icon">✦</span>
+        <p>Drop a photo to add it to the gallery</p>
+      </div>
+    </div>
+
+    <!-- Minimal floating controls -->
+    <div class="hud" id="hud">
+      <p class="hint" id="hintText">
+        Move cursor to swirl vortex &middot; Memories glide every 3s &middot; <kbd>1</kbd>–<kbd>7</kbd> styles &middot; <kbd>←</kbd>/<kbd>→</kbd> prev/next
+      </p>
+      <div class="controls" role="toolbar" aria-label="Portrait controls">
+        <button class="btn music-on" id="musicBtn" title="Toggle soothing ambient music (M)">
+          ♪ Music: On
+        </button>
+        <div class="photo-nav" role="group" aria-label="Photo navigation">
+          <button class="btn btn-icon" id="prevPhotoBtn" title="Previous photo (Left Arrow)">‹</button>
+          <button class="btn active" id="photoLoopBtn" title="Toggle 3s automatic photo glide (P)">
+            3s · 1/24
+          </button>
+          <button class="btn btn-icon" id="nextPhotoBtn" title="Next photo (Right Arrow)">›</button>
+        </div>
+        <button class="btn active" id="clarityBtn" title="Cycle face clarity (C)">
+          Clarity: Soft
+        </button>
+        <button class="btn active" id="glowBtn" title="Toggle soft glow (G)">
+          Glow
+        </button>
+        <button class="btn active" id="autoBtn" title="Auto-cycle styles (A)">
+          Auto Style
+        </button>
+        <button class="btn active" id="tiltBtn" title="Toggle 3D tilt (T)">
+          3D Tilt
+        </button>
+        <button class="btn" id="densityBtn" title="Cycle resolution (D)">
+          Detail: High
+        </button>
+        <button class="btn" id="saveBtn" title="Save snapshot as PNG (S)">
+          Save
+        </button>
+        <button class="btn btn-accent" id="uploadBtn" title="Add your own photo">
+          + Photo
+        </button>
+        <input type="file" id="fileInput" accept="image/*" hidden />
+      </div>
+    </div>
+
+    <!-- Whisper-thin 3-second glide progress bar -->
+    <div class="progress-track" aria-hidden="true">
+      <div class="progress-fill" id="progressFill"></div>
+    </div>
+  </main>
+
+  <script src="portrait-data.js"></script>
+  <script src="script.js"></script>
+</body>
+</html>
