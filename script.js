@@ -1461,9 +1461,9 @@
         };
         const curImg = currentImage;
         galleryItems = loaded.filter(Boolean);
-        if (!curImg) {
+        if (idx === 0 && !curImg) {
           showGalleryPhoto(0, 'scatter');
-        } else {
+        } else if (curImg) {
           const foundIdx = galleryItems.findIndex((it) => it.img === curImg);
           galleryIndex = foundIdx >= 0 ? foundIdx : 0;
           updatePhotoLoopLabel();
