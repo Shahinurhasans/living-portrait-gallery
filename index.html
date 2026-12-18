@@ -16,7 +16,7 @@
       <canvas id="asciiCanvas" aria-label="Living Portrait Gallery"></canvas>
     </div>
 
-    <!-- Top visual style switcher (7 curated appealing styles) -->
+    <!-- Top visual style switcher (7 curated pure icon/pixel styles) -->
     <nav class="mode-bar" id="modeBar" aria-label="Visual styles">
       <button class="mode-btn active" data-mode="ascii" title="Key 1">
         <span class="dot dot-ascii"></span>Living ASCII
@@ -57,7 +57,7 @@
     <!-- Minimal floating controls -->
     <div class="hud" id="hud">
       <p class="hint" id="hintText">
-        Move cursor to swirl vortex &middot; Memories glide every 3s &middot; <kbd>1</kbd>–<kbd>7</kbd> styles &middot; <kbd>←</kbd>/<kbd>→</kbd> prev/next
+        Move cursor to swirl vortex &middot; All 7 styles per photo (3s each) then next &middot; <kbd>1</kbd>–<kbd>7</kbd> styles &middot; <kbd>←</kbd>/<kbd>→</kbd> prev/next photo
       </p>
       <div class="controls" role="toolbar" aria-label="Portrait controls">
         <button class="btn music-on" id="musicBtn" title="Toggle soothing ambient music (M)">
@@ -65,24 +65,21 @@
         </button>
         <div class="photo-nav" role="group" aria-label="Photo navigation">
           <button class="btn btn-icon" id="prevPhotoBtn" title="Previous photo (Left Arrow)">‹</button>
-          <button class="btn active" id="photoLoopBtn" title="Toggle 3s automatic photo glide (P)">
-            3s · 1/24
+          <button class="btn active" id="photoLoopBtn" title="Toggle automatic 3s style & photo showcase (A)">
+            Photo 1/24
           </button>
           <button class="btn btn-icon" id="nextPhotoBtn" title="Next photo (Right Arrow)">›</button>
         </div>
-        <button class="btn active" id="clarityBtn" title="Cycle face clarity (C)">
-          Clarity: Soft
+        <button class="btn active" id="autoBtn" title="Toggle 3s auto-cycle through all 7 styles then next photo (A)">
+          Auto: 3s
         </button>
         <button class="btn active" id="glowBtn" title="Toggle soft glow (G)">
           Glow
         </button>
-        <button class="btn active" id="autoBtn" title="Auto-cycle styles (A)">
-          Auto Style
-        </button>
         <button class="btn active" id="tiltBtn" title="Toggle 3D tilt (T)">
           3D Tilt
         </button>
-        <button class="btn" id="densityBtn" title="Cycle resolution (D)">
+        <button class="btn" id="densityBtn" title="Cycle icon/pixel resolution (D)">
           Detail: High
         </button>
         <button class="btn" id="saveBtn" title="Save snapshot as PNG (S)">
@@ -95,7 +92,7 @@
       </div>
     </div>
 
-    <!-- Whisper-thin 3-second glide progress bar -->
+    <!-- Whisper-thin 3-second step progress bar -->
     <div class="progress-track" aria-hidden="true">
       <div class="progress-fill" id="progressFill"></div>
     </div>

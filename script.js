@@ -5,15 +5,11 @@
   const canvasWrap = document.getElementById('canvasWrap');
   const ctx = canvas.getContext('2d', { alpha: true });
 
-  // Offscreen canvases
+  // Offscreen canvases (no background photo underlay — portrait is 100% composed of icons/pixels!)
   const glowCanvas = document.createElement('canvas');
   const glowCtx = glowCanvas.getContext('2d');
   const sampleCanvas = document.createElement('canvas');
   const sampleCtx = sampleCanvas.getContext('2d', { willReadFrequently: true });
-  const underlayCanvas = document.createElement('canvas');
-  const underlayCtx = underlayCanvas.getContext('2d');
-  const prevUnderlayCanvas = document.createElement('canvas');
-  const prevUnderlayCtx = prevUnderlayCanvas.getContext('2d');
 
   // UI elements
   const modeBar = document.getElementById('modeBar');
@@ -24,7 +20,6 @@
   const photoLoopBtn = document.getElementById('photoLoopBtn');
   const nextPhotoBtn = document.getElementById('nextPhotoBtn');
   const progressFill = document.getElementById('progressFill');
-  const clarityBtn = document.getElementById('clarityBtn');
   const tiltBtn = document.getElementById('tiltBtn');
   const glowBtn = document.getElementById('glowBtn');
   const autoBtn = document.getElementById('autoBtn');
@@ -34,29 +29,21 @@
   const fileInput = document.getElementById('fileInput');
   const dropOverlay = document.getElementById('dropOverlay');
 
-  // 7 curated appealing styles
+  // 7 curated pure icon/pixel styles shown sequentially for each photo
   const MODES = ['ascii', 'celestial', 'bloom', 'matrix', 'constellation', 'halftone', 'fireflies'];
 
-  // Face clarity underlay levels (default: Soft)
-  const CLARITY_LEVELS = [
-    { label: 'Off', alpha: 0 },
-    { label: 'Subtle', alpha: 0.22 },
-    { label: 'Soft', alpha: 0.36 },
-    { label: 'Clear', alpha: 0.52 },
-  ];
-
-  // Symbol ramps
+  // Rich tonal symbol ramps (ordered cleanly by visual ink density so icons themselves form the image!)
   const RAMP = " .'`^\",:;Il!i><~+_-?][}{1)(|/tfjrxnuvczXYUJCLQ0OZmwqpdbkhao*#MW&8%B@$";
   const RAMP_LEN = RAMP.length;
   const CELESTIAL_RAMP = ['·', '∘', '◦', '⋆', '✧', '✦', '❖', '◈', '✺', '❋', '★'];
   const BLOOM_RAMP = ['·', '°', '∘', '✧', '♡', '❀', '✿', '♥', '✦'];
   const MATRIX_CHARS = 'ｱｲｳｴｵｶｷｸｹｺｻｼｽｾｿﾀﾁﾂﾃﾄﾅﾆﾇﾈﾉﾊﾋﾌﾍﾎﾏﾐﾑﾒﾓﾔﾕﾖﾗﾘﾙﾚﾛﾜﾝ0123456789';
 
-  // Density presets
+  // High-clarity density presets so pure icons/pixels render crisp, recognizable portraits
   const DENSITIES = [
-    { label: 'Medium', cols: 105 },
-    { label: 'High', cols: 145 },
-    { label: 'Ultra', cols: 185 },
+    { label: 'Medium', cols: 115 },
+    { label: 'High', cols: 156 },
+    { label: 'Ultra', cols: 196 },
   ];
 
   const DEFAULT_EYES = [
@@ -64,26 +51,22 @@
     { cx: 0.558, cy: 0.318, rx: 0.060, ry: 0.032 },
   ];
 
-  // State — requested defaults: 3s photo, Vortex only, Music always on, Clarity Soft, Glow on, Auto Style on
+  // State: Vortex only, Music always on, Glow on, Auto-cycle ON (3s per style -> all 7 styles -> next photo!)
   let currentMode = 'ascii';
   let densityIndex = 1; // High
-  let clarityIndex = 2; // Soft
   let glowEnabled = true;
   let tiltEnabled = true;
-  let autoCycle = true; // Auto Style ON by default
-  let photoAutoCycle = true;
+  let autoCycle = true;
   let paused = false;
 
-  // Gallery timing: 3 seconds per photo, smooth 1.15s velvety glide, 9s (3 photos) per style
-  const PHOTO_INTERVAL = 3.0;
-  const MORPH_DURATION = 1.15;
-  const STYLE_INTERVAL = 9.0;
+  // Timing: 3.0s per style; after all 7 styles finish for Photo i, smoothly glide to Photo i+1!
+  const STEP_INTERVAL = 3.0;
+  const MORPH_DURATION = 1.05;
 
   let galleryItems = [];
   let galleryIndex = 0;
-  let photoClock = 0;
+  let stepClock = 0;
   let morphClock = MORPH_DURATION;
-  let hasPrevUnderlay = false;
   let activeEyes = DEFAULT_EYES;
   let activeFaceX = 0.5;
   let activeFaceY = 0.35;
@@ -93,24 +76,20 @@
   let height = 0;
   let dpr = 1;
 
-  // Portrait bounding box (plus previous box for aspect-safe crossfade)
+  // Portrait bounding box
   let boxX = 0;
   let boxY = 0;
   let boxW = 0;
   let boxH = 0;
-  let prevBoxX = 0;
-  let prevBoxY = 0;
-  let prevBoxW = 0;
-  let prevBoxH = 0;
   let fontSize = 8;
-  let gridCols = 145;
-  let gridRows = 85;
+  let gridCols = 156;
+  let gridRows = 92;
   let cellWGlobal = 5;
   let cellHGlobal = 8;
 
   // Per-photo automatic exposure & soft mood aurora
   let photoAutoGain = 1.0;
-  let photoAutoGamma = 0.75;
+  let photoAutoGamma = 0.72;
   let photoHiCompress = 1.0;
   let photoIsBW = false;
   let activeHaloTint = 'rgba(244, 182, 214, 0.12)';
@@ -127,7 +106,6 @@
   let lastTime = performance.now();
   let elapsed = 0;
   let introClock = 0;
-  let autoClock = 0;
   let windGust = 0;
   let musicPulse = 0;
 
@@ -152,10 +130,6 @@
 
   function lerp(a, b, t) {
     return a + (b - a) * t;
-  }
-
-  function easeInOutCubic(t) {
-    return t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2;
   }
 
   // =========================================================================
@@ -340,9 +314,7 @@
 
     function unlockOnGesture() {
       if (userMuted) return;
-      if (!ctxAudio || ctxAudio.state !== 'running') {
-        start(false);
-      }
+      if (!ctxAudio || ctxAudio.state !== 'running') start(false);
     }
 
     function updateButton() {
@@ -390,9 +362,9 @@
     const avgSat = satSum / lums.length;
 
     photoIsBW = avgSat < 0.045;
-    photoAutoGain = clamp(0.46 / Math.max(0.20, p50), 0.78, 1.38);
-    photoAutoGamma = p50 < 0.36 ? 0.68 : p50 > 0.62 ? 0.86 : 0.75;
-    photoHiCompress = p90 > 0.80 ? 0.86 : 0.96;
+    photoAutoGain = clamp(0.48 / Math.max(0.20, p50), 0.82, 1.42);
+    photoAutoGamma = p50 < 0.36 ? 0.65 : p50 > 0.62 ? 0.84 : 0.72;
+    photoHiCompress = p90 > 0.80 ? 0.88 : 0.96;
 
     if (cnt > 10) {
       let ar = Math.round(clamp((sumR / cnt) * 255, 85, 245));
@@ -402,35 +374,37 @@
         ar = 215; ag = 185; ab = 225;
       }
       const root = document.documentElement.style;
-      root.setProperty('--aurora-c1', `rgba(${ar}, ${ag}, ${ab}, 0.56)`);
-      root.setProperty('--aurora-c2', `rgba(${Math.round(lerp(ab, 155, 0.45))}, ${Math.round(lerp(ar, 210, 0.5))}, ${Math.round(lerp(ag, 240, 0.55))}, 0.46)`);
-      activeHaloTint = `rgba(${ar}, ${ag}, ${ab}, 0.13)`;
+      root.setProperty('--aurora-c1', `rgba(${ar}, ${ag}, ${ab}, 0.52)`);
+      root.setProperty('--aurora-c2', `rgba(${Math.round(lerp(ab, 155, 0.45))}, ${Math.round(lerp(ar, 210, 0.5))}, ${Math.round(lerp(ag, 240, 0.55))}, 0.44)`);
+      activeHaloTint = `rgba(${ar}, ${ag}, ${ab}, 0.10)`;
     }
   }
 
-  function enhanceColor(r, g, b, nx = 0.5, ny = 0.5) {
+  function enhanceColor(r, g, b, sharpBoost, nx = 0.5, ny = 0.5) {
     let rf = r / 255;
     let gf = g / 255;
     let bf = b / 255;
 
     const rawLum = 0.299 * rf + 0.587 * gf + 0.114 * bf;
 
-    const faceDist = Math.hypot((nx - activeFaceX) / 0.34, (ny - activeFaceY) / 0.30);
-    const faceBoost = faceDist < 1.0 ? 1 + (1 - faceDist) * 0.22 : 1.0;
-    const edgeDist = Math.hypot((nx - 0.5) / 0.52, (ny - 0.48) / 0.52);
-    const softVignette = edgeDist > 0.72 ? clamp(1 - (edgeDist - 0.72) * 0.45, 0.74, 1.0) : 1.0;
+    // Gentle focal lift on face/center + soft outer vignette
+    const faceDist = Math.hypot((nx - activeFaceX) / 0.36, (ny - activeFaceY) / 0.32);
+    const faceBoost = faceDist < 1.0 ? 1 + (1 - faceDist) * 0.26 : 1.0;
+    const edgeDist = Math.hypot((nx - 0.5) / 0.54, (ny - 0.48) / 0.54);
+    const softVignette = edgeDist > 0.74 ? clamp(1 - (edgeDist - 0.74) * 0.45, 0.74, 1.0) : 1.0;
 
     const gain = photoAutoGain * faceBoost * softVignette;
-    rf = clamp(Math.pow(rf, photoAutoGamma) * gain, 0, 1);
-    gf = clamp(Math.pow(gf, photoAutoGamma) * gain, 0, 1);
-    bf = clamp(Math.pow(bf, photoAutoGamma) * gain, 0, 1);
+    rf = clamp(Math.pow(rf, photoAutoGamma) * gain + sharpBoost * 0.35, 0, 1);
+    gf = clamp(Math.pow(gf, photoAutoGamma) * gain + sharpBoost * 0.35, 0, 1);
+    bf = clamp(Math.pow(bf, photoAutoGamma) * gain + sharpBoost * 0.35, 0, 1);
 
-    rf = rf > 0.72 ? 0.72 + (rf - 0.72) * 0.52 * photoHiCompress : rf;
-    gf = gf > 0.72 ? 0.72 + (gf - 0.72) * 0.52 * photoHiCompress : gf;
-    bf = bf > 0.72 ? 0.72 + (bf - 0.72) * 0.52 * photoHiCompress : bf;
+    // Smooth highlight knee so bright areas stay silky & eye-soothing
+    rf = rf > 0.74 ? 0.74 + (rf - 0.74) * 0.54 * photoHiCompress : rf;
+    gf = gf > 0.74 ? 0.74 + (gf - 0.74) * 0.54 * photoHiCompress : gf;
+    bf = bf > 0.74 ? 0.74 + (bf - 0.74) * 0.54 * photoHiCompress : bf;
 
     const avg = 0.299 * rf + 0.587 * gf + 0.114 * bf;
-    const sat = photoIsBW ? 0.12 : 1.14;
+    const sat = photoIsBW ? 0.12 : 1.22;
     rf = clamp(avg + (rf - avg) * sat, 0, 1);
     gf = clamp(avg + (gf - avg) * sat, 0, 1);
     bf = clamp(avg + (bf - avg) * sat, 0, 1);
@@ -441,40 +415,45 @@
       bf = clamp(bf * 1.03, 0, 1);
     }
 
-    const R = Math.round(clamp(rf * 232 + 12, 0, 242));
-    const G = Math.round(clamp(gf * 226 + 11, 0, 238));
-    const B = Math.round(clamp(bf * 226 + 12, 0, 238));
-    const lum = clamp(Math.pow(clamp(rawLum * gain, 0, 1), 0.82), 0, 1);
+    const R = Math.round(clamp(rf * 238 + 14, 0, 248));
+    const G = Math.round(clamp(gf * 232 + 13, 0, 244));
+    const B = Math.round(clamp(bf * 232 + 14, 0, 244));
+    // Crisp sharpened tonal luminance drives icon density & size purely from the symbols!
+    const lum = clamp(Math.pow(clamp(rawLum * gain + sharpBoost * 0.55, 0, 1), 0.78), 0, 1);
 
-    const celR = Math.round(lerp(R, 215, 0.28));
-    const celG = Math.round(lerp(G, 224, 0.28));
-    const celB = Math.round(lerp(B, 255, 0.38));
+    // Celestial pearl-iridescent tint
+    const celR = Math.round(lerp(R, 220, 0.22));
+    const celG = Math.round(lerp(G, 228, 0.22));
+    const celB = Math.round(lerp(B, 255, 0.30));
 
-    const blR = Math.round(clamp(lerp(R, 255, 0.34), 0, 255));
-    const blG = Math.round(clamp(lerp(G, 182, 0.26), 0, 255));
-    const blB = Math.round(clamp(lerp(B, 218, 0.32), 0, 255));
+    // Romantic rose-blush tint for Hearts & Blooms (preserves natural photo colors + warm blush)
+    const blR = Math.round(clamp(lerp(R, 255, 0.24), 0, 255));
+    const blG = Math.round(clamp(lerp(G, 188, 0.18), 0, 255));
+    const blB = Math.round(clamp(lerp(B, 222, 0.22), 0, 255));
 
+    // Gold halftone palette
     let gR, gG, gB;
     if (lum < 0.5) {
       const t = lum / 0.5;
-      gR = Math.round(lerp(110, 238, t));
-      gG = Math.round(lerp(62, 168, t));
-      gB = Math.round(lerp(18, 48, t));
+      gR = Math.round(lerp(115, 240, t));
+      gG = Math.round(lerp(66, 172, t));
+      gB = Math.round(lerp(20, 52, t));
     } else {
       const t = (lum - 0.5) / 0.5;
-      gR = Math.round(lerp(238, 255, t));
-      gG = Math.round(lerp(168, 240, t));
-      gB = Math.round(lerp(48, 185, t));
+      gR = Math.round(lerp(240, 255, t));
+      gG = Math.round(lerp(172, 242, t));
+      gB = Math.round(lerp(52, 190, t));
     }
 
-    const sR = Math.round(lerp(R, 195, 0.38));
-    const sG = Math.round(lerp(G, 224, 0.38));
-    const sB = Math.round(lerp(B, 255, 0.48));
+    // Starlight tint
+    const sR = Math.round(lerp(R, 200, 0.30));
+    const sG = Math.round(lerp(G, 226, 0.30));
+    const sB = Math.round(lerp(B, 255, 0.38));
 
     return {
       R, G, B, lum,
       color: `rgb(${R},${G},${B})`,
-      dimColor: `rgb(${Math.round(R * 0.45)},${Math.round(G * 0.45)},${Math.round(B * 0.45)})`,
+      dimColor: `rgb(${Math.round(R * 0.42)},${Math.round(G * 0.42)},${Math.round(B * 0.42)})`,
       celestialColor: `rgb(${celR},${celG},${celB})`,
       bloomColor: `rgb(${blR},${blG},${blB})`,
       goldColor: `rgb(${gR},${gG},${gB})`,
@@ -501,13 +480,13 @@
       'rgba(125, 211, 252, ',
       'rgba(253, 230, 138, ',
     ];
-    for (let i = 0; i < 34; i++) {
+    for (let i = 0; i < 32; i++) {
       bokehMotes.push({
         x: Math.random() * width,
         y: Math.random() * height,
         vx: (Math.random() - 0.5) * 14,
         vy: -6 - Math.random() * 14,
-        r: 1.2 + Math.random() * 3.4,
+        r: 1.2 + Math.random() * 3.2,
         phase: Math.random() * Math.PI * 2,
         colorPrefix: palette[i % palette.length],
       });
@@ -531,85 +510,20 @@
 
   function getGridConfigForMode() {
     const baseCols = DENSITIES[densityIndex].cols;
+    // Higher icon/dot density so pure icons/pixels clearly sculpt every facial detail!
     if (currentMode === 'celestial' || currentMode === 'bloom') {
-      return { cols: Math.round(baseCols * 0.62 * clamp(boxW / 540, 0.7, 1.15)), charAspect: 0.92 };
+      return { cols: Math.round(baseCols * 0.74 * clamp(boxW / 540, 0.72, 1.15)), charAspect: 0.94 };
     }
     if (currentMode === 'halftone') {
-      return { cols: Math.round(baseCols * 0.62 * clamp(boxW / 540, 0.7, 1.15)), charAspect: 1.0 };
+      return { cols: Math.round(baseCols * 0.72 * clamp(boxW / 540, 0.72, 1.15)), charAspect: 1.0 };
     }
     if (currentMode === 'constellation') {
-      return { cols: Math.round(baseCols * 0.68 * clamp(boxW / 540, 0.7, 1.15)), charAspect: 1.0 };
+      return { cols: Math.round(baseCols * 0.76 * clamp(boxW / 540, 0.72, 1.15)), charAspect: 1.0 };
     }
     if (currentMode === 'fireflies') {
-      return { cols: Math.round(baseCols * 0.74 * clamp(boxW / 540, 0.7, 1.15)), charAspect: 1.0 };
+      return { cols: Math.round(baseCols * 0.80 * clamp(boxW / 540, 0.72, 1.15)), charAspect: 1.0 };
     }
-    return { cols: Math.round(baseCols * clamp(boxW / 540, 0.65, 1.15)), charAspect: 0.6 };
-  }
-
-  function buildUnderlay(img, preservePrevious = false) {
-    const w = Math.max(1, Math.round(boxW));
-    const h = Math.max(1, Math.round(boxH));
-
-    if (preservePrevious && underlayCanvas.width > 0 && underlayCanvas.height > 0) {
-      prevUnderlayCanvas.width = underlayCanvas.width;
-      prevUnderlayCanvas.height = underlayCanvas.height;
-      prevUnderlayCtx.clearRect(0, 0, prevUnderlayCanvas.width, prevUnderlayCanvas.height);
-      prevUnderlayCtx.drawImage(underlayCanvas, 0, 0);
-      hasPrevUnderlay = true;
-    } else if (!preservePrevious) {
-      hasPrevUnderlay = false;
-    }
-
-    underlayCanvas.width = w;
-    underlayCanvas.height = h;
-    underlayCtx.clearRect(0, 0, w, h);
-
-    if (currentMode === 'matrix') {
-      underlayCtx.filter = 'grayscale(1) contrast(1.22) brightness(0.95) sepia(1) hue-rotate(82deg) saturate(2.6)';
-    } else if (currentMode === 'constellation' || currentMode === 'celestial') {
-      underlayCtx.filter = 'contrast(1.18) brightness(0.98) saturate(0.95) hue-rotate(10deg)';
-    } else if (currentMode === 'bloom') {
-      underlayCtx.filter = 'contrast(1.14) brightness(1.04) saturate(1.22) sepia(0.18) hue-rotate(-14deg)';
-    } else if (currentMode === 'halftone') {
-      underlayCtx.filter = 'grayscale(1) contrast(1.25) brightness(0.95) sepia(1) hue-rotate(6deg) saturate(2.3)';
-    } else {
-      underlayCtx.filter = 'contrast(1.14) brightness(1.02) saturate(1.16)';
-    }
-
-    underlayCtx.drawImage(img, 0, 0, w, h);
-    underlayCtx.filter = 'none';
-
-    underlayCtx.globalCompositeOperation = 'destination-in';
-    const mask = underlayCtx.createRadialGradient(w * 0.5, h * 0.46, Math.min(w, h) * 0.24, w * 0.5, h * 0.5, Math.max(w, h) * 0.58);
-    mask.addColorStop(0, 'rgba(255,255,255,1)');
-    mask.addColorStop(0.74, 'rgba(255,255,255,0.78)');
-    mask.addColorStop(1, 'rgba(255,255,255,0)');
-    underlayCtx.fillStyle = mask;
-    underlayCtx.fillRect(0, 0, w, h);
-    underlayCtx.globalCompositeOperation = 'source-over';
-  }
-
-  function drawUnderlay() {
-    const baseAlpha = CLARITY_LEVELS[clarityIndex].alpha;
-    if (baseAlpha <= 0 || !currentImage || underlayCanvas.width === 0) return;
-
-    const introFade = clamp((introClock - 0.25) / 1.0, 0, 1);
-    if (introFade <= 0.01) return;
-
-    const gazeX = pointer.active ? clamp(pointer.nx, -1, 1) : Math.sin(elapsed * 0.42) * 0.22;
-    const gazeY = pointer.active ? clamp(pointer.ny, -1, 1) : Math.cos(elapsed * 0.32) * 0.14;
-    const breath = Math.sin(elapsed * 1.15) * 1.1;
-
-    const morphT = easeInOutCubic(clamp(morphClock / MORPH_DURATION, 0, 1));
-
-    ctx.save();
-    if (hasPrevUnderlay && morphT < 0.995 && prevBoxW > 0) {
-      ctx.globalAlpha = baseAlpha * (1 - morphT);
-      ctx.drawImage(prevUnderlayCanvas, prevBoxX + gazeX * 1.4, prevBoxY + gazeY * 1.0 - breath, prevBoxW, prevBoxH);
-    }
-    ctx.globalAlpha = baseAlpha * introFade * morphT;
-    ctx.drawImage(underlayCanvas, boxX + gazeX * 1.4, boxY + gazeY * 1.0 - breath, boxW, boxH);
-    ctx.restore();
+    return { cols: Math.round(baseCols * clamp(boxW / 540, 0.68, 1.15)), charAspect: 0.58 };
   }
 
   function drawAmbientBokeh(dt) {
@@ -626,9 +540,9 @@
         if (m.x > width + 20) m.x = -20;
       }
 
-      const twinkle = 0.22 + 0.32 * (0.5 + 0.5 * Math.sin(elapsed * 1.8 + m.phase)) + musicPulse * 0.16;
+      const twinkle = 0.2 + 0.3 * (0.5 + 0.5 * Math.sin(elapsed * 1.8 + m.phase)) + musicPulse * 0.14;
       if (currentMode === 'bloom' || currentMode === 'celestial') {
-        ctx.font = `${Math.round(m.r * 3.6)}px "Segoe UI Symbol", sans-serif`;
+        ctx.font = `${Math.round(m.r * 3.5)}px "Segoe UI Symbol", sans-serif`;
         ctx.textAlign = 'center';
         ctx.textBaseline = 'middle';
         ctx.fillStyle = `${m.colorPrefix}${(twinkle * 0.85).toFixed(2)})`;
@@ -644,10 +558,6 @@
 
   function buildPortrait(img, transition = 'scatter') {
     const prevParticles = particles;
-    prevBoxX = boxX;
-    prevBoxY = boxY;
-    prevBoxW = boxW;
-    prevBoxH = boxH;
     currentImage = img;
     const imgAspect = img.naturalWidth / img.naturalHeight;
 
@@ -667,17 +577,16 @@
 
     boxX = (width - boxW) * 0.5;
     boxY = padTop + (availH - boxH) * 0.5;
-    buildUnderlay(img, transition === 'morph');
 
     const { cols, charAspect } = getGridConfigForMode();
-    gridCols = Math.max(28, cols);
+    gridCols = Math.max(32, cols);
     const cellW = boxW / gridCols;
     const cellH = cellW / charAspect;
-    gridRows = Math.max(20, Math.round(boxH / cellH));
+    gridRows = Math.max(22, Math.round(boxH / cellH));
     const actualCellH = boxH / gridRows;
     cellWGlobal = cellW;
     cellHGlobal = actualCellH;
-    fontSize = Math.max(5.5, actualCellH * (currentMode === 'celestial' || currentMode === 'bloom' ? 1.08 : 1.12));
+    fontSize = Math.max(5.5, actualCellH * (currentMode === 'celestial' || currentMode === 'bloom' ? 1.14 : 1.18));
 
     sampleCanvas.width = gridCols;
     sampleCanvas.height = gridRows;
@@ -685,6 +594,13 @@
     sampleCtx.drawImage(img, 0, 0, gridCols, gridRows);
     const data = sampleCtx.getImageData(0, 0, gridCols, gridRows).data;
     analyzePhotoTone(data, gridCols, gridRows);
+
+    // Precompute grayscale buffer for fast 3x3 unsharp clarity mask
+    // (makes eyes, smile & facial features crystal-clear purely inside the icons/pixels!)
+    const rawLums = new Float32Array(gridCols * gridRows);
+    for (let i = 0; i < gridCols * gridRows; i++) {
+      rawLums[i] = (0.299 * data[i * 4] + 0.587 * data[i * 4 + 1] + 0.114 * data[i * 4 + 2]) / 255;
+    }
 
     matrixDrops = [];
     for (let c = 0; c < gridCols; c++) {
@@ -706,15 +622,28 @@
       const ny = row / (gridRows - 1);
       for (let col = 0; col < gridCols; col++) {
         const nx = col / (gridCols - 1);
-        const idx = (row * gridCols + col) * 4;
+        const flatIdx = row * gridCols + col;
+        const idx = flatIdx * 4;
         if (data[idx + 3] < 20) continue;
 
-        const cInfo = enhanceColor(data[idx], data[idx + 1], data[idx + 2], nx, ny);
-        if (cInfo.lum < 0.025) continue;
+        // 3x3 local unsharp clarity delta so facial features stand out sharply in icons
+        let sharpBoost = 0;
+        if (row > 0 && row < gridRows - 1 && col > 0 && col < gridCols - 1) {
+          const avgNb = (
+            rawLums[flatIdx - 1] +
+            rawLums[flatIdx + 1] +
+            rawLums[flatIdx - gridCols] +
+            rawLums[flatIdx + gridCols]
+          ) * 0.25;
+          sharpBoost = clamp(rawLums[flatIdx] - avgNb, -0.18, 0.22);
+        }
 
-        const edgeX = Math.min(nx, 1 - nx) / 0.07;
-        const edgeY = Math.min(ny, 1 - ny) / 0.07;
-        const edgeFade = clamp(Math.min(edgeX, edgeY), 0.15, 1);
+        const cInfo = enhanceColor(data[idx], data[idx + 1], data[idx + 2], sharpBoost, nx, ny);
+        if (cInfo.lum < 0.03) continue;
+
+        const edgeX = Math.min(nx, 1 - nx) / 0.06;
+        const edgeY = Math.min(ny, 1 - ny) / 0.06;
+        const edgeFade = clamp(Math.min(edgeX, edgeY), 0.12, 1);
 
         const charIdx = clamp(Math.floor(cInfo.lum * (RAMP_LEN - 1)), 1, RAMP_LEN - 1);
         const celIdx = clamp(Math.floor(cInfo.lum * (CELESTIAL_RAMP.length - 1)), 0, CELESTIAL_RAMP.length - 1);
@@ -760,16 +689,22 @@
         if (transition === 'scatter') {
           sx = cx + Math.cos(angle) * spawnR;
           sy = cy + Math.sin(angle) * spawnR;
-          delay = normDist * 0.55 + Math.random() * 0.25;
-        } else if (transition === 'morph' && prevParticles.length > 0) {
+          delay = normDist * 0.52 + Math.random() * 0.24;
+        } else if (transition === 'styleMorph' && prevParticles.length > 0) {
+          // Gentle in-place shimmer ripple when cycling to the next icon style on the SAME photo
+          sx = tx + (Math.random() - 0.5) * 22;
+          sy = ty + (Math.random() - 0.5) * 22;
+          delay = normDist * 0.16 + Math.random() * 0.10;
+        } else if (transition === 'photoMorph' && prevParticles.length > 0) {
+          // Dreamy flowing swirl glide when moving to the NEXT photo after all 7 styles
           const srcP = prevParticles[Math.floor((nextParticles.length / Math.max(1, gridCols * gridRows)) * prevParticles.length) % prevParticles.length];
-          sx = srcP.x + (Math.random() - 0.5) * 16;
-          sy = srcP.y + (Math.random() - 0.5) * 16;
-          delay = normDist * 0.22 + Math.random() * 0.14;
+          sx = srcP.x + (Math.random() - 0.5) * 24;
+          sy = srcP.y + (Math.random() - 0.5) * 24;
+          delay = normDist * 0.24 + Math.random() * 0.16;
         }
 
         const pIdx = nextParticles.length;
-        gridIndex[row * gridCols + col] = pIdx;
+        gridIndex[flatIdx] = pIdx;
 
         nextParticles.push({
           col,
@@ -798,8 +733,8 @@
           bloomIdx,
           matrixChar: MATRIX_CHARS[Math.floor(Math.random() * MATRIX_CHARS.length)],
           phase: Math.random() * Math.PI * 2,
-          orbitR: 0.8 + Math.random() * 2.4,
-          orbitSpeed: 0.8 + Math.random() * 1.8,
+          orbitR: 0.7 + Math.random() * 2.0,
+          orbitSpeed: 0.8 + Math.random() * 1.6,
           hairWeight,
           breathWeight,
           eyeIndex,
@@ -836,40 +771,62 @@
     if (transition === 'scatter') {
       introClock = 0;
       morphClock = MORPH_DURATION;
-    } else if (transition === 'morph') {
+    } else if (transition === 'styleMorph' || transition === 'photoMorph') {
       introClock = 0;
       morphClock = 0;
     }
   }
 
-  function updatePhotoLoopLabel() {
+  function updatePhotoLabel() {
     if (!photoLoopBtn) return;
     const total = Math.max(1, galleryItems.length);
     const num = galleryIndex + 1;
-    photoLoopBtn.textContent = photoAutoCycle ? `3s · ${num}/${total}` : `${num}/${total}`;
-    photoLoopBtn.classList.toggle('active', photoAutoCycle);
+    photoLoopBtn.textContent = `Photo ${num}/${total}`;
   }
 
-  function showGalleryPhoto(index, transition = 'morph') {
+  function updateAutoLabel() {
+    if (!autoBtn) return;
+    autoBtn.textContent = autoCycle ? 'Auto: 3s' : 'Auto: Off';
+    autoBtn.classList.toggle('active', autoCycle);
+  }
+
+  function showGalleryPhoto(index, transition = 'photoMorph', resetStyleToFirst = true) {
     if (galleryItems.length === 0) return;
     galleryIndex = ((index % galleryItems.length) + galleryItems.length) % galleryItems.length;
     const item = galleryItems[galleryIndex];
     activeEyes = item.eyes || [];
     activeFaceX = item.faceX ?? 0.5;
     activeFaceY = item.faceY ?? 0.35;
-    photoClock = 0;
-    updatePhotoLoopLabel();
+    stepClock = 0;
+
+    if (resetStyleToFirst) {
+      currentMode = MODES[0];
+      modeButtons.forEach((btn) => btn.classList.toggle('active', btn.dataset.mode === currentMode));
+    }
+
+    updatePhotoLabel();
+    ctx.clearRect(0, 0, width, height);
     buildPortrait(item.img, transition);
   }
 
-  function setMode(mode, scatter = true) {
+  function setMode(mode, transition = 'styleMorph') {
     if (!MODES.includes(mode)) return;
     currentMode = mode;
-    autoClock = 0;
-    photoClock = 0;
+    stepClock = 0;
     modeButtons.forEach((btn) => btn.classList.toggle('active', btn.dataset.mode === mode));
     ctx.clearRect(0, 0, width, height);
-    if (currentImage) buildPortrait(currentImage, scatter ? 'morph' : 'none');
+    if (currentImage) buildPortrait(currentImage, transition);
+  }
+
+  function advanceShowcaseStep() {
+    // Show ALL 7 styles for the current photo (3s each), then move to the next photo!
+    const modeIdx = MODES.indexOf(currentMode);
+    if (modeIdx < MODES.length - 1) {
+      setMode(MODES[modeIdx + 1], 'styleMorph');
+    } else {
+      // Finished all 7 styles for this photo -> smoothly glide to the next photo & start from style 1!
+      showGalleryPhoto(galleryIndex + 1, 'photoMorph', true);
+    }
   }
 
   function triggerScatterBurst(originX, originY, radius = 150, strength = 22) {
@@ -929,13 +886,12 @@
     const gazeX = pointer.active ? clamp(pointer.nx, -1, 1) : Math.sin(elapsed * 0.38) * 0.22;
     const gazeY = pointer.active ? clamp(pointer.ny, -1, 1) : Math.cos(elapsed * 0.28) * 0.14;
 
-    // Vortex-only interactive swirl radius
     const interactR = Math.min(boxW, boxH) * 0.30;
     const interactR2 = interactR * interactR;
 
     const isMorphing = morphClock < MORPH_DURATION;
-    const springK = isMorphing ? 0.072 : (currentMode === 'fireflies' ? 0.075 : 0.098);
-    const damping = isMorphing ? 0.84 : (currentMode === 'fireflies' ? 0.85 : 0.82);
+    const springK = isMorphing ? 0.088 : (currentMode === 'fireflies' ? 0.078 : 0.105);
+    const damping = isMorphing ? 0.82 : (currentMode === 'fireflies' ? 0.85 : 0.82);
 
     for (let s = shockwaves.length - 1; s >= 0; s--) {
       const sw = shockwaves[s];
@@ -978,11 +934,11 @@
       }
 
       if (currentMode === 'fireflies') {
-        targetX += Math.cos(elapsed * p.orbitSpeed + p.phase) * p.orbitR * 1.6;
-        targetY += Math.sin(elapsed * p.orbitSpeed * 1.15 + p.phase) * p.orbitR * 1.6;
+        targetX += Math.cos(elapsed * p.orbitSpeed + p.phase) * p.orbitR * 1.4;
+        targetY += Math.sin(elapsed * p.orbitSpeed * 1.15 + p.phase) * p.orbitR * 1.4;
       } else if (currentMode === 'constellation') {
-        targetX += Math.cos(elapsed * 0.9 + p.phase) * 0.9;
-        targetY += Math.sin(elapsed * 0.8 + p.phase) * 0.9;
+        targetX += Math.cos(elapsed * 0.9 + p.phase) * 0.75;
+        targetY += Math.sin(elapsed * 0.8 + p.phase) * 0.75;
       }
 
       p.eyeDim = false;
@@ -1045,7 +1001,7 @@
     }
   }
 
-  function drawPortraitHalo(tint = 'rgba(244, 182, 214, 0.11)') {
+  function drawPortraitHalo(tint = 'rgba(244, 182, 214, 0.10)') {
     const cx = boxX + boxW * 0.5;
     const cy = boxY + boxH * 0.5;
     const r = Math.max(boxW, boxH) * 0.62;
@@ -1056,15 +1012,14 @@
     ctx.fillRect(0, 0, width, height);
   }
 
-  // --- Mode Renderers ---
+  // --- Pure Icon / Pixel Mode Renderers (Zero photo underlay!) ---
 
   function drawAsciiMode(dt) {
     ctx.clearRect(0, 0, width, height);
     drawPortraitHalo(activeHaloTint);
     drawAmbientBokeh(dt);
-    drawUnderlay();
 
-    ctx.font = `600 ${fontSize.toFixed(2)}px "JetBrains Mono", "Cascadia Code", Consolas, monospace`;
+    ctx.font = `700 ${fontSize.toFixed(2)}px "JetBrains Mono", "Cascadia Code", Consolas, monospace`;
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
 
@@ -1086,24 +1041,25 @@
 
   function drawCelestialMode(dt) {
     ctx.clearRect(0, 0, width, height);
-    drawPortraitHalo('rgba(165, 180, 252, 0.13)');
+    drawPortraitHalo('rgba(165, 180, 252, 0.11)');
     drawAmbientBokeh(dt);
-    drawUnderlay();
 
     ctx.font = `${fontSize.toFixed(2)}px "Segoe UI Symbol", "Apple Symbols", sans-serif`;
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
 
-    const tick = Math.floor(elapsed * 6);
+    const tick = Math.floor(elapsed * 4.5);
     for (let i = 0; i < particles.length; i++) {
       const p = particles[i];
       if (p.eyeDim) continue;
       let idx = p.celIdx;
-      if (!paused && (i + tick) % 53 === 0) {
-        idx = clamp(idx + (Math.sin(elapsed * 6 + p.phase) > 0 ? 1 : -1), 0, CELESTIAL_RAMP.length - 1);
+      if (!paused && (i + tick) % 73 === 0) {
+        idx = clamp(idx + (Math.sin(elapsed * 4.5 + p.phase) > 0 ? 1 : -1), 0, CELESTIAL_RAMP.length - 1);
       }
-      const twinkle = 0.72 + 0.28 * Math.sin(elapsed * 2.6 + p.phase) + musicPulse * 0.15;
-      ctx.globalAlpha = clamp(p.edgeFade * twinkle, 0.1, 1);
+      // Tone-weighted opacity so bright facial highlights shine & shadows recede naturally
+      const toneAlpha = 0.25 + p.lum * 0.75;
+      const twinkle = 0.84 + 0.16 * Math.sin(elapsed * 2.4 + p.phase) + musicPulse * 0.12;
+      ctx.globalAlpha = clamp(p.edgeFade * toneAlpha * twinkle, 0.08, 1);
       ctx.fillStyle = p.celestialColor;
       ctx.fillText(CELESTIAL_RAMP[idx], p.x, p.y);
     }
@@ -1112,24 +1068,24 @@
 
   function drawBloomMode(dt) {
     ctx.clearRect(0, 0, width, height);
-    drawPortraitHalo('rgba(244, 114, 182, 0.14)');
+    drawPortraitHalo('rgba(244, 114, 182, 0.11)');
     drawAmbientBokeh(dt);
-    drawUnderlay();
 
     ctx.font = `${fontSize.toFixed(2)}px "Segoe UI Symbol", "Apple Symbols", sans-serif`;
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
 
-    const tick = Math.floor(elapsed * 5);
+    const tick = Math.floor(elapsed * 4);
     for (let i = 0; i < particles.length; i++) {
       const p = particles[i];
       if (p.eyeDim) continue;
       let idx = p.bloomIdx;
-      if (!paused && (i + tick) % 61 === 0) {
+      if (!paused && (i + tick) % 83 === 0) {
         idx = clamp(idx + 1, 0, BLOOM_RAMP.length - 1);
       }
-      const glow = 0.75 + 0.25 * Math.sin(elapsed * 2.2 + p.phase) + musicPulse * 0.15;
-      ctx.globalAlpha = clamp(p.edgeFade * glow, 0.12, 1);
+      const toneAlpha = 0.25 + p.lum * 0.75;
+      const glow = 0.86 + 0.14 * Math.sin(elapsed * 2.0 + p.phase) + musicPulse * 0.12;
+      ctx.globalAlpha = clamp(p.edgeFade * toneAlpha * glow, 0.08, 1);
       ctx.fillStyle = p.bloomColor;
       ctx.fillText(BLOOM_RAMP[idx], p.x, p.y);
     }
@@ -1137,16 +1093,15 @@
   }
 
   function drawMatrixMode() {
-    ctx.fillStyle = 'rgba(2, 8, 5, 0.92)';
+    ctx.fillStyle = 'rgba(2, 8, 5, 0.94)';
     ctx.fillRect(0, 0, width, height);
-    drawPortraitHalo('rgba(74, 222, 128, 0.1)');
-    drawUnderlay();
+    drawPortraitHalo('rgba(74, 222, 128, 0.09)');
 
-    ctx.font = `600 ${fontSize.toFixed(2)}px "JetBrains Mono", "Cascadia Code", Consolas, monospace`;
+    ctx.font = `700 ${fontSize.toFixed(2)}px "JetBrains Mono", "Cascadia Code", Consolas, monospace`;
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
 
-    const tick = Math.floor(elapsed * 14);
+    const tick = Math.floor(elapsed * 12);
     for (let i = 0; i < particles.length; i++) {
       const p = particles[i];
       const drop = matrixDrops[p.col];
@@ -1159,22 +1114,22 @@
         isHead = distBehindHead < 1.25;
       }
 
-      if (!paused && (isHead || (i + tick) % 39 === 0)) {
+      if (!paused && (isHead || (i + tick) % 41 === 0)) {
         p.matrixChar = MATRIX_CHARS[(i * 7 + tick) % MATRIX_CHARS.length];
       }
 
-      const intensity = clamp(p.lum * 0.85 + rainBoost * (0.28 + p.lum * 0.65) + musicPulse * 0.12, 0.04, 1);
+      const intensity = clamp(p.lum * 0.92 + rainBoost * (0.22 + p.lum * 0.65) + musicPulse * 0.10, 0.04, 1);
       if (isHead && p.lum > 0.14) {
-        ctx.fillStyle = 'rgb(215,255,230)';
+        ctx.fillStyle = 'rgb(220,255,235)';
       } else {
-        const g = Math.round(clamp(intensity * 255, 18, 255));
-        const r = Math.round(clamp(Math.pow(intensity, 2.2) * 150, 0, 180));
-        const b = Math.round(clamp(intensity * 115 + rainBoost * 45, 8, 175));
+        const g = Math.round(clamp(intensity * 255, 16, 255));
+        const r = Math.round(clamp(Math.pow(intensity, 2.0) * 165, 0, 195));
+        const b = Math.round(clamp(intensity * 120 + rainBoost * 45, 8, 180));
         ctx.fillStyle = `rgb(${r},${g},${b})`;
       }
 
       ctx.globalAlpha = p.edgeFade;
-      const ch = p.eyeDim ? '_' : p.lum < 0.12 && rainBoost < 0.2 ? '.' : p.matrixChar;
+      const ch = p.eyeDim ? '_' : p.lum < 0.11 && rainBoost < 0.2 ? '.' : p.matrixChar;
       ctx.fillText(ch, p.x, p.y);
     }
     ctx.globalAlpha = 1;
@@ -1182,8 +1137,7 @@
 
   function drawConstellationMode() {
     ctx.clearRect(0, 0, width, height);
-    drawPortraitHalo('rgba(147, 197, 253, 0.12)');
-    drawUnderlay();
+    drawPortraitHalo('rgba(147, 197, 253, 0.10)');
 
     for (let i = 0; i < bgStars.length; i++) {
       const s = bgStars[i];
@@ -1232,12 +1186,12 @@
       }
     }
 
-    const maxR = Math.max(1.5, cellWGlobal * 0.44);
+    const maxR = Math.max(1.6, cellWGlobal * 0.54);
     for (let i = 0; i < particles.length; i++) {
       const p = particles[i];
       if (p.eyeDim) continue;
-      const twinkle = 0.78 + 0.28 * Math.sin(elapsed * 3.2 + p.phase) + musicPulse * 0.16;
-      const radius = Math.max(0.55, p.lum * maxR * twinkle);
+      const twinkle = 0.82 + 0.22 * Math.sin(elapsed * 2.8 + p.phase) + musicPulse * 0.14;
+      const radius = Math.max(0.45, Math.pow(p.lum, 0.92) * maxR * twinkle);
 
       ctx.globalAlpha = p.edgeFade;
       ctx.fillStyle = p.starColor;
@@ -1246,7 +1200,7 @@
       ctx.fill();
 
       if (p.lum > 0.72 && i % 5 === 0) {
-        const arm = radius * 2.4;
+        const arm = radius * 2.3;
         ctx.strokeStyle = `rgba(230, 245, 255, ${(0.35 * twinkle).toFixed(2)})`;
         ctx.lineWidth = 0.6;
         ctx.beginPath();
@@ -1262,26 +1216,25 @@
 
   function drawHalftoneMode(dt) {
     ctx.clearRect(0, 0, width, height);
-    drawPortraitHalo('rgba(251, 191, 36, 0.13)');
+    drawPortraitHalo('rgba(251, 191, 36, 0.11)');
     drawAmbientBokeh(dt);
-    drawUnderlay();
 
-    const maxR = cellWGlobal * 0.52;
+    const maxR = cellWGlobal * 0.56;
     for (let i = 0; i < particles.length; i++) {
       const p = particles[i];
       if (p.eyeDim) continue;
 
-      const shimmer = 0.88 + 0.16 * Math.sin(elapsed * 2.4 - p.nx * 5.0 - p.ny * 4.0) + musicPulse * 0.12;
-      const radius = Math.max(0.5, Math.pow(p.lum, 0.85) * maxR * shimmer);
+      const shimmer = 0.90 + 0.14 * Math.sin(elapsed * 2.2 - p.nx * 5.0 - p.ny * 4.0) + musicPulse * 0.10;
+      const radius = Math.max(0.4, Math.pow(p.lum, 0.88) * maxR * shimmer);
 
       ctx.globalAlpha = p.edgeFade;
       ctx.fillStyle = p.goldColor;
       if (p.lum > 0.64) {
         ctx.beginPath();
-        ctx.moveTo(p.x, p.y - radius * 1.15);
-        ctx.lineTo(p.x + radius * 1.15, p.y);
-        ctx.lineTo(p.x, p.y + radius * 1.15);
-        ctx.lineTo(p.x - radius * 1.15, p.y);
+        ctx.moveTo(p.x, p.y - radius * 1.12);
+        ctx.lineTo(p.x + radius * 1.12, p.y);
+        ctx.lineTo(p.x, p.y + radius * 1.12);
+        ctx.lineTo(p.x - radius * 1.12, p.y);
         ctx.closePath();
         ctx.fill();
       } else {
@@ -1294,22 +1247,16 @@
   }
 
   function drawFirefliesMode() {
-    ctx.fillStyle = 'rgba(6, 5, 12, 0.25)';
+    ctx.fillStyle = 'rgba(6, 5, 12, 0.28)';
     ctx.fillRect(0, 0, width, height);
-    if (CLARITY_LEVELS[clarityIndex].alpha > 0 && introClock > 0.25) {
-      ctx.save();
-      ctx.globalAlpha = CLARITY_LEVELS[clarityIndex].alpha * 0.35;
-      ctx.drawImage(underlayCanvas, boxX, boxY, boxW, boxH);
-      ctx.restore();
-    }
 
-    const baseR = Math.max(1.2, cellWGlobal * 0.38);
+    const baseR = Math.max(1.3, cellWGlobal * 0.48);
     for (let i = 0; i < particles.length; i++) {
       const p = particles[i];
       if (p.eyeDim) continue;
 
-      const pulse = 0.65 + 0.45 * Math.sin(elapsed * 2.8 + p.phase) + musicPulse * 0.2;
-      const r = Math.max(0.7, p.lum * baseR * pulse);
+      const pulse = 0.74 + 0.34 * Math.sin(elapsed * 2.4 + p.phase) + musicPulse * 0.16;
+      const r = Math.max(0.55, Math.pow(p.lum, 0.9) * baseR * pulse);
 
       const speed = Math.hypot(p.vx, p.vy);
       if (speed > 2.2) {
@@ -1330,7 +1277,6 @@
     ctx.globalAlpha = 1;
   }
 
-  // --- Subtle Vortex Halo & Shockwaves ---
   function drawOverlays() {
     for (let s = 0; s < shockwaves.length; s++) {
       const sw = shockwaves[s];
@@ -1349,7 +1295,7 @@
       const sheenX = boxX + (pointer.nx * 0.5 + 0.5) * boxW;
       const sheenY = boxY + (pointer.ny * 0.5 + 0.5) * boxH;
       const sheen = ctx.createRadialGradient(sheenX, sheenY, 10, sheenX, sheenY, Math.max(boxW, boxH) * 0.55);
-      sheen.addColorStop(0, 'rgba(255, 220, 240, 0.08)');
+      sheen.addColorStop(0, 'rgba(255, 220, 240, 0.07)');
       sheen.addColorStop(1, 'rgba(0, 0, 0, 0)');
       ctx.save();
       ctx.globalCompositeOperation = 'screen';
@@ -1373,26 +1319,17 @@
       musicPulse *= Math.pow(0.12, rawDt);
       updateBlink(rawDt);
 
-      // Automatic 3-second silky photo glide in every style
-      if (photoAutoCycle && galleryItems.length > 1) {
-        photoClock += rawDt;
+      // Show ALL 7 styles (3s each) for 1 image, then automatically glide to the next image!
+      if (autoCycle && galleryItems.length > 0) {
+        stepClock += rawDt;
         if (progressFill) {
-          progressFill.style.width = `${clamp((photoClock / PHOTO_INTERVAL) * 100, 0, 100).toFixed(1)}%`;
+          progressFill.style.width = `${clamp((stepClock / STEP_INTERVAL) * 100, 0, 100).toFixed(1)}%`;
         }
-        if (photoClock >= PHOTO_INTERVAL) {
-          showGalleryPhoto(galleryIndex + 1, 'morph');
+        if (stepClock >= STEP_INTERVAL) {
+          advanceShowcaseStep();
         }
       } else if (progressFill) {
         progressFill.style.width = '0%';
-      }
-
-      // Automatic style cycling every 9 seconds (3 photos per style)
-      if (autoCycle) {
-        autoClock += rawDt;
-        if (autoClock >= STYLE_INTERVAL) {
-          const nextIdx = (MODES.indexOf(currentMode) + 1) % MODES.length;
-          setMode(MODES[nextIdx], true);
-        }
       }
 
       if (particles.length > 0) updatePhysics(rawDt);
@@ -1415,13 +1352,13 @@
 
     if (glowEnabled) {
       glowCtx.clearRect(0, 0, glowCanvas.width, glowCanvas.height);
-      glowCtx.filter = currentMode === 'fireflies' || currentMode === 'bloom' ? 'blur(7px)' : 'blur(5px)';
+      glowCtx.filter = currentMode === 'fireflies' || currentMode === 'bloom' ? 'blur(6px)' : 'blur(4.5px)';
       glowCtx.drawImage(canvas, 0, 0, glowCanvas.width, glowCanvas.height);
       glowCtx.filter = 'none';
 
       ctx.save();
       ctx.globalCompositeOperation = 'screen';
-      ctx.globalAlpha = 0.36 + musicPulse * 0.12;
+      ctx.globalAlpha = 0.42 + musicPulse * 0.12;
       ctx.drawImage(glowCanvas, 0, 0, width, height);
       ctx.restore();
     }
@@ -1437,7 +1374,7 @@
     const img = new Image();
     img.onload = () => {
       galleryItems.push({ img, label: `Custom ${galleryItems.length + 1}`, faceX: 0.5, faceY: 0.35, eyes: [] });
-      showGalleryPhoto(galleryItems.length - 1, 'scatter');
+      showGalleryPhoto(galleryItems.length - 1, 'scatter', true);
     };
     img.src = src;
   }
@@ -1462,11 +1399,11 @@
         const curImg = currentImage;
         galleryItems = loaded.filter(Boolean);
         if (idx === 0 && !curImg) {
-          showGalleryPhoto(0, 'scatter');
+          showGalleryPhoto(0, 'scatter', false);
         } else if (curImg) {
           const foundIdx = galleryItems.findIndex((it) => it.img === curImg);
           galleryIndex = foundIdx >= 0 ? foundIdx : 0;
-          updatePhotoLoopLabel();
+          updatePhotoLabel();
         }
       };
       img.src = entry.src;
@@ -1540,7 +1477,7 @@
 
   // Mode buttons
   modeButtons.forEach((btn) => {
-    btn.addEventListener('click', () => setMode(btn.dataset.mode, true));
+    btn.addEventListener('click', () => setMode(btn.dataset.mode, 'styleMorph'));
   });
 
   // Toolbar buttons
@@ -1548,17 +1485,13 @@
     e.stopPropagation();
     AmbientMusic.toggle();
   });
-  prevPhotoBtn.addEventListener('click', () => showGalleryPhoto(galleryIndex - 1, 'morph'));
-  nextPhotoBtn.addEventListener('click', () => showGalleryPhoto(galleryIndex + 1, 'morph'));
-  photoLoopBtn.addEventListener('click', () => {
-    photoAutoCycle = !photoAutoCycle;
-    photoClock = 0;
-    updatePhotoLoopLabel();
-  });
-  clarityBtn.addEventListener('click', () => {
-    clarityIndex = (clarityIndex + 1) % CLARITY_LEVELS.length;
-    clarityBtn.textContent = `Clarity: ${CLARITY_LEVELS[clarityIndex].label}`;
-    clarityBtn.classList.toggle('active', clarityIndex > 0);
+  prevPhotoBtn.addEventListener('click', () => showGalleryPhoto(galleryIndex - 1, 'photoMorph', true));
+  nextPhotoBtn.addEventListener('click', () => showGalleryPhoto(galleryIndex + 1, 'photoMorph', true));
+  photoLoopBtn.addEventListener('click', () => showGalleryPhoto(galleryIndex + 1, 'photoMorph', true));
+  autoBtn.addEventListener('click', () => {
+    autoCycle = !autoCycle;
+    stepClock = 0;
+    updateAutoLabel();
   });
   tiltBtn.addEventListener('click', () => {
     tiltEnabled = !tiltEnabled;
@@ -1567,11 +1500,6 @@
   glowBtn.addEventListener('click', () => {
     glowEnabled = !glowEnabled;
     glowBtn.classList.toggle('active', glowEnabled);
-  });
-  autoBtn.addEventListener('click', () => {
-    autoCycle = !autoCycle;
-    autoClock = 0;
-    autoBtn.classList.toggle('active', autoCycle);
   });
   densityBtn.addEventListener('click', () => {
     densityIndex = (densityIndex + 1) % DENSITIES.length;
@@ -1592,21 +1520,19 @@
     if (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA') return;
     const key = e.key.toLowerCase();
     if (key >= '1' && key <= String(MODES.length)) {
-      setMode(MODES[Number(key) - 1], true);
+      setMode(MODES[Number(key) - 1], 'styleMorph');
     } else if (e.key === 'ArrowRight') {
-      showGalleryPhoto(galleryIndex + 1, 'morph');
+      showGalleryPhoto(galleryIndex + 1, 'photoMorph', true);
     } else if (e.key === 'ArrowLeft') {
-      showGalleryPhoto(galleryIndex - 1, 'morph');
+      showGalleryPhoto(galleryIndex - 1, 'photoMorph', true);
     } else if (key === 'm') AmbientMusic.toggle();
-    else if (key === 'p') photoLoopBtn.click();
-    else if (key === 'n') showGalleryPhoto(galleryIndex + 1, 'morph');
-    else if (key === 'c') clarityBtn.click();
+    else if (key === 'a' || key === 'p') autoBtn.click();
+    else if (key === 'n') showGalleryPhoto(galleryIndex + 1, 'photoMorph', true);
     else if (key === 't') tiltBtn.click();
     else if (key === 'g') glowBtn.click();
     else if (key === 'r' && currentImage) buildPortrait(currentImage, 'scatter');
     else if (key === 'w') windGust = 1.5;
     else if (key === 'd') densityBtn.click();
-    else if (key === 'a') autoBtn.click();
     else if (key === 's') saveSnapshot();
     else if (e.code === 'Space') {
       e.preventDefault();
